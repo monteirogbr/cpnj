@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <title>Consultor Profissional de CNPJ</title>
+    <style>
+        :root { --primary: #2563eb; --bg: #f8fafc; --text: #1e293b; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: var(--bg); color: var(--text); display: flex; justify-content: center; padding: 40px; }
+        .card { background: white; padding: 2rem; border-radius: 12px; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); width: 100%; max-width: 700px; }
+        h2 { margin-top: 0; color: var(--primary); border-bottom: 2px solid #e2e8f0; padding-bottom: 10px; }
+        
+        .search-box { display: flex; gap: 10px; margin: 20px 0; }
+        input { flex: 1; padding: 12px; border: 2px solid #e2e8f0; border-radius: 6px; font-size: 16px; outline: none; transition: border-color 0.2s; }
+        input:focus { border-color: var(--primary); }
+        button { background: var(--primary); color: white; border: none; padding: 12px 24px; border-radius: 6px; cursor: pointer; font-weight: 600; }
+        button:hover { background: #1d4ed8; }
+        button:disabled { background: #94a3b8; }
+
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-top: 20px; display: none; }
+        .item { background: #f1f5f9; padding: 12px; border-radius: 6px; }
+        .full { grid-column: span 2; }
+        label { display: block; font-size: 12px; text-transform: uppercase; color: #64748b; font-weight: bold; margin-bottom: 4px; }
+        span { font-size: 15px; font-weight: 500; }
+        
+        #loading { display: none; text-align: center; margin: 10px 0; color: var(--primary); font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <h2>Consulta de CNPJ</h2>
+    <p>Insira o número do CNPJ para buscar os dados na base da Receita.</p>
+    
+    <div class="search-box">
+        <input type="text" id="cnpj" placeholder="00.000.000/0000-00" maxlength="18">
+        <button id="btnBuscar" onclick="buscar()">Consultar</button>
+    </div>
+
+    <div id="loading">Buscando dados... aguarde.</div>
+
+    <div id="resultado" class="grid">
+        <div class="item full"><label>Razão Social</label><span id="r_razao"></span></div>
+        <div class="item"><label>Nome Fantasia</label><span id="r_fantasia"></span></div>
+        <div class="item"><label>Situação</label><span id="r_situacao"></span></div>
+        <div class="item full"><label>Atividade Principal</label><span id="r_atividade"></span></div>
+        <div class="item"><label>Capital Social</label><span id="r_capital"></span></div>
+        <div class="item"><label>Telefone</label><span id="r_tel"></span></div>
+        <div class="item full"><label>Endereço Completo</label><span id="r_end"></span></div>
+        <div class="item full"><label>Natureza Jurídica</label><span id="r_natureza"></span></div>
+    </div>
+</div>
+
+<script>
+    async function buscar() {
+    const campoCnpj = document.getElementById('cnpj');
+    const cnpjLimpo = campoCnpj.value.replace(/\D/g, '');
+    const btn = document.getElementById('btnBuscar');
+    const loader = document.getElementById('loading');
+    const grid = document.getElementById('resultado');
+
+    if (cnpjLimpo.length !== 14) {
+        alert("CNPJ incompleto!");
+        return;
+    }
+
+    btn.disabled = true;
+    loader.style.display = 'block';
+    grid.style.display = 'none';
+
+    try {
+        const res = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${cnpjLimpo}`);
+        
+        if (!res.ok) throw new Error("CNPJ não encontrado ou erro na base de dados.");
+        
+        const d = await res.json();
+
+        // Correção do Erro: Verifica se os dados estão em 'estabelecimento' ou na raiz
+        const info = d.estabelecimento ? d.estabelecimento : d;
+
+        document.getElementById('r_razao').innerText = d.razao_social || "Não informado";
+        document.getElementById('r_fantasia').innerText = d.nome_fantasia || "---";
+        document.getElementById('r_situacao').innerText = d.descricao_situacao_cadastral || "---";
+        
+        // Atividade Principal (ajuste de caminho)
+        document.getElementById('r_atividade').innerText = info.atividade_economica_principal_descricao || d.main_activity?.[0]?.text || "Não informada";
+        
+        document.getElementById('r_capital').innerText = d.capital_social ? `R$ ${d.capital_social.toLocaleString('pt-BR')}` : "R$ 0,00";
+        document.getElementById('r_tel').innerText = d.ddd_telefone_1 || "Não possui";
+        
+        // Endereço (ajuste de caminho)
+        const endereco = `${info.logradouro || d.logradouro}, ${info.numero || d.numero} - ${info.bairro || d.bairro}, ${info.municipio || d.municipio}-${info.uf || d.uf}`;
+        document.getElementById('r_end').innerText = endereco;
+        
+        document.getElementById('r_natureza').innerText = d.natureza_juridica || "Não informada";
+
+        grid.style.display = 'grid';
+    } catch (err) {
+        alert("Erro: " + err.message);
+    } finally {
+        btn.disabled = false;
+        loader.style.display = 'none';
+    }
+}
+</script>
+
+</body>
+</html>
